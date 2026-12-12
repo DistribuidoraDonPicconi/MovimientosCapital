@@ -781,6 +781,7 @@
   .pp-nombre{ font-size:16px; font-weight:800; color:var(--azul-osc); margin-bottom:8px; }
   .pp-fila{ display:flex; gap:8px; align-items:stretch; margin-bottom:8px; }
   .pp-fila input[type="text"]{ flex:1; min-width:0; text-align:center; font-weight:800; color:var(--azul); }
+  .pp-fila input[type="text"].neg{ color:var(--rojo); }
   .pp-modo, .pp-borrar{
     border-radius:11px; border:1.5px solid var(--azul-borde); background:#fff; color:#3a4560;
     font-weight:800; cursor:pointer;
@@ -2611,6 +2612,7 @@ function ppSyncCtrl(forzar){
   ppChips.querySelectorAll('button').forEach(b => { b.disabled = !hay; });
   ppNombre.textContent = hay ? ppSel : 'Elegí Efectivo, Cheque o Banco';
   if(forzar || document.activeElement !== ppCant) ppCant.value = hay ? ppInputs[ppSel].value : '';
+  ppPintar();
   ppTotal.textContent = nmTotal.value || '$0';
 }
 
@@ -2625,9 +2627,24 @@ function ppSetModo(m){
 ppChips.innerHTML = PP_CHIPS.map(q => `<button type="button" data-q="${q}"></button>`).join('');
 ppSetModo(ppModoDefecto());
 
+// El botón +/− manda sobre el signo de lo que se escribe a mano.
+function ppConSigno(texto){
+  const limpio = texto.replace(/-/g, '');
+  if(!/[0-9]/.test(limpio)) return limpio;
+  return (ppModo === -1 ? '-' : '') + limpio;
+}
+// Si el concepto ya tiene importe, el botón arranca según su signo;
+// si está vacío, según la categoría.
+function ppModoInicial(){
+  if(ppSel && ppTiene(ppSel)) return ppInputs[ppSel].value.startsWith('-') ? -1 : 1;
+  return ppModoDefecto();
+}
+// El rojo del casillero sigue al valor cargado, no al botón
+function ppPintar(){ ppCant.classList.toggle('neg', ppCant.value.startsWith('-')); }
+
 function ppAbrirPicker(producto){
   ppSel = (producto && ppInputs[producto]) ? producto : (ppInputs[PP_PRODUCTO_DEFECTO] ? PP_PRODUCTO_DEFECTO : null);
-  ppSetModo(ppModoDefecto());
+  ppSetModo(ppModoInicial());
   ppModal.classList.remove('hidden');
   ppRenderGrid();
   ppSyncCtrl(true);
@@ -2651,7 +2668,7 @@ ppModal.addEventListener('click', (e) => { if(e.target === ppModal) ppCerrarPick
 ppGrid.addEventListener('click', (e) => {
   const b = e.target.closest('.pp-btn');
   if(!b || !ppInputs[b.dataset.p]) return;
-  if(ppSel !== b.dataset.p){ ppSel = b.dataset.p; ppSetModo(ppModoDefecto()); }
+  if(ppSel !== b.dataset.p){ ppSel = b.dataset.p; ppSetModo(ppModoInicial()); }
   ppRenderGrid();
   ppSyncCtrl(true);
 });
@@ -2688,7 +2705,15 @@ document.addEventListener('keydown', (e) => {
 ppCant.addEventListener('input', (e) => {
   if(!ppSel) return;
   formatearConCursor(ppCant, e);
+  const antes = ppCant.value;
+  const conSigno = ppConSigno(antes);
+  if(conSigno !== antes){
+    const pos = Math.max(0, ppCant.selectionStart + conSigno.length - antes.length);
+    ppCant.value = ppCant._prevVal = conSigno;
+    ppCant.setSelectionRange(pos, pos);
+  }
   ppInputs[ppSel].value = ppCant.value;
+  ppPintar();
   actualizarTotalFormulario();
 });
 
