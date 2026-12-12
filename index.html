@@ -2639,11 +2639,24 @@ function ppModoInicial(){
   if(ppSel && ppTiene(ppSel)) return ppInputs[ppSel].value.startsWith('-') ? -1 : 1;
   return ppModoDefecto();
 }
+// Último importe armado con los botones rápidos, por concepto.
+// Ese no se da vuelta, así se puede sumar y después restar.
+const ppConBotones = {};
+// Tocar + o − cambia el signo de lo escrito a mano (o de un movimiento ya cargado)
+function ppElegirSigno(m){
+  ppSetModo(m);
+  if(!ppSel || !ppTiene(ppSel) || ppInputs[ppSel].value === ppConBotones[ppSel]) return;
+  ppInputs[ppSel].value = ppConSigno(ppInputs[ppSel].value);
+  actualizarTotalFormulario();
+  ppSyncCtrl(true);
+}
+
 // El rojo del casillero sigue al valor cargado, no al botón
 function ppPintar(){ ppCant.classList.toggle('neg', ppCant.value.startsWith('-')); }
 
 function ppAbrirPicker(producto){
   ppSel = (producto && ppInputs[producto]) ? producto : (ppInputs[PP_PRODUCTO_DEFECTO] ? PP_PRODUCTO_DEFECTO : null);
+  CONFIG.PRODUCTOS.forEach(p => { if(!ppTiene(p)) delete ppConBotones[p]; });
   ppSetModo(ppModoInicial());
   ppModal.classList.remove('hidden');
   ppRenderGrid();
@@ -2673,14 +2686,15 @@ ppGrid.addEventListener('click', (e) => {
   ppSyncCtrl(true);
 });
 
-ppMas.addEventListener('click', () => ppSetModo(1));
-ppMenos.addEventListener('click', () => ppSetModo(-1));
+ppMas.addEventListener('click', () => ppElegirSigno(1));
+ppMenos.addEventListener('click', () => ppElegirSigno(-1));
 
 // Los botones suman o restan sobre el importe elegido (se permiten negativos)
 ppChips.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-q]');
   if(!b || !ppSel) return;
   ppSetValor(ppSel, ppValor(ppSel) + ppModo * Number(b.dataset.q));
+  ppConBotones[ppSel] = ppInputs[ppSel].value;
   ppSyncCtrl(true);
   try{ if(navigator.vibrate) navigator.vibrate(12); }catch(_){}
 });
@@ -2688,6 +2702,7 @@ ppChips.addEventListener('click', (e) => {
 ppBorrar.addEventListener('click', () => {
   if(!ppSel) return;
   ppSetValor(ppSel, 0);
+  delete ppConBotones[ppSel];
   ppSyncCtrl(true);
 });
 
@@ -2713,6 +2728,7 @@ ppCant.addEventListener('input', (e) => {
     ppCant.setSelectionRange(pos, pos);
   }
   ppInputs[ppSel].value = ppCant.value;
+  delete ppConBotones[ppSel];
   ppPintar();
   actualizarTotalFormulario();
 });
