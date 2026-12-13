@@ -202,6 +202,7 @@
   header .top-row{
     display:flex; align-items:flex-start; justify-content:space-between;
   }
+  header .sub span{ white-space:nowrap; }
   header h1{
     font-size:27px; margin:0; color:#111624; font-weight:800;
     letter-spacing:-0.4px;
@@ -1060,7 +1061,7 @@
     <div class="top-row">
       <div>
         <h1 id="header-title">Capital</h1>
-        <div class="sub">Distribuidora Don Picconi</div>
+        <div class="sub"><span>Distribuidora</span> <span>Don Picconi</span></div>
       </div>
       <div class="header-btns">
         <button class="icon-btn hidden" id="btn-exportar" aria-label="Descargar Excel">
@@ -2039,13 +2040,13 @@ function render(){
   mainEl.classList.toggle('grid-mode', currentTab === 'movimientos');
   fabNuevo.classList.toggle('hidden', currentTab !== 'movimientos' || !puedeAgregar());
   if(currentTab === 'stock'){
-    headerTitle.textContent = 'Plata';
+    headerTitle.textContent = 'Capital';
     renderStock();
   }else if(currentTab === 'resumen'){
-    headerTitle.textContent = 'Resumen';
+    headerTitle.textContent = 'Capital';
     renderResumen();
   }else{
-    headerTitle.textContent = 'Movimientos';
+    headerTitle.textContent = 'Capital';
     renderMovimientos(filtro);
   }
   restaurarScroll();
