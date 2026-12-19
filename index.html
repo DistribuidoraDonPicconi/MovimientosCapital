@@ -68,18 +68,14 @@
   // no viene acotada de la misma forma que exige la regla, Firestore la
   // rechaza entera (no devuelve "lo que sí se puede", deniega todo).
   //   - {tipo:'todo'}: admin y supervisor, ven todos los movimientos.
-  //   - {tipo:'ayudante', categoria, email}: ayudante. Solo ve sus PROPIOS
-  //     movimientos Y únicamente los de la categoría restringida (ambas
-  //     condiciones a la vez), así que es una sola consulta con dos
-  //     igualdades (usuario + seccion). Al ser igualdades (no rangos), no
-  //     hace falta crear un índice compuesto, sin importar el rango de
-  //     fechas.
+  //   - {tipo:'ayudante', categoria, email}: ayudante (santino). Ve sus
+  //     PROPIOS movimientos (cualquier categoría) MÁS los de cualquier
+  //     usuario en categoría "Granja". Son dos consultas separadas que
+  //     se unen y desduplican del lado del cliente.
   //   - {tipo:'colaborador', email}: colaborador. Ve sus propios
   //     movimientos (cualquier categoría) MÁS los de cualquier usuario
-  //     en categoría "Granja". Son dos consultas separadas (una por
-  //     usuario, otra por sección) porque la regla de Firestore exige
-  //     que cada consulta sea, por sí sola, comprobadamente segura; se
-  //     unen y desduplican del lado del cliente.
+  //     en las categorías Repartos, Granja, Empresa y Sueldos. Dos
+  //     consultas separadas, unidas del lado del cliente.
   //   - {tipo:'propio', email}: sin_permisos, solo sus propios
   //     movimientos.
   window.firestoreLeerMovimientos = async (alcance) => {
@@ -89,33 +85,12 @@
       snap.forEach(d => out.push({ id: d.id, ...d.data() }));
       return out;
     }
-    if(alcance.tipo === 'ayudante'){
-      const snap = await getDocs(query(
-        collection(db, "movimientos"),
-        where("usuario", "==", alcance.email),
-        where("seccion", "==", alcance.categoria),
-        orderBy("fechaReal")
-      ));
-      const out = [];
-      snap.forEach(d => out.push({ id: d.id, ...d.data() }));
-      return out;
-    }
-    if(alcance.tipo === 'colaborador'){
-      const [snapPropio, snapGranja] = await Promise.all([
-        getDocs(query(
-          collection(db, "movimientos"),
-          where("usuario", "==", alcance.email),
-          orderBy("fechaReal")
-        )),
-        getDocs(query(
-          collection(db, "movimientos"),
-          where("seccion", "==", "Granja"),
-          orderBy("fechaReal")
-        ))
-      ]);
+    // Junta varias consultas, saca duplicados y ordena por fecha.
+    const unirConsultas = async (consultas) => {
+      const snaps = await Promise.all(consultas.map(q => getDocs(q)));
       const vistos = new Set();
       const out = [];
-      [snapPropio, snapGranja].forEach(snap => snap.forEach(d => {
+      snaps.forEach(snap => snap.forEach(d => {
         if(!vistos.has(d.id)){
           vistos.add(d.id);
           out.push({ id: d.id, ...d.data() });
@@ -123,6 +98,19 @@
       }));
       out.sort((a, b) => new Date(a.fechaReal) - new Date(b.fechaReal));
       return out;
+    };
+    if(alcance.tipo === 'ayudante'){
+      return unirConsultas([
+        query(collection(db, "movimientos"), where("usuario", "==", alcance.email)),
+        query(collection(db, "movimientos"), where("seccion", "==", alcance.categoria))
+      ]);
+    }
+    if(alcance.tipo === 'colaborador'){
+      return unirConsultas([
+        query(collection(db, "movimientos"), where("usuario", "==", alcance.email)),
+        query(collection(db, "movimientos"),
+          where("seccion", "in", ["Repartos", "Granja", "Empresa", "Sueldos"]))
+      ]);
     }
     const snap = await getDocs(query(
       collection(db, "movimientos"),
@@ -1171,11 +1159,11 @@ const CONFIG = {
   // 'supervisor': ve los movimientos de todos y la pestaña "Plata Actual"
   //   (como admin), pero solo puede agregar (como colaborador).
   // 'colaborador': ve sus propios movimientos (cualquier categoría) MÁS
-  //   los movimientos de CUALQUIER usuario en categoría "Granja", y
+  //   los de CUALQUIER usuario en Repartos, Granja, Empresa y Sueldos, y
   //   solo puede agregar (a su propio nombre, cualquier categoría).
-  // 'ayudante': solo puede agregar y ver movimientos PROPIOS y únicamente
-  //   en la categoría definida en ROLES_VISTA_RESTRINGIDA (no ve ni carga
-  //   en otras categorías, ni ve movimientos de otros usuarios).
+  // 'ayudante': ve sus propios movimientos MÁS los de CUALQUIER usuario
+  //   en la categoría definida en ROLES_VISTA_RESTRINGIDA (Granja), y
+  //   solo puede cargar en esa categoría (a su propio nombre).
   // 'sin_permisos': solo puede ver (sus propios movimientos), ningún botón de acción.
   ROLES: {
     'nicolaspicconi@gmail.com': 'admin',
@@ -1184,10 +1172,10 @@ const CONFIG = {
     'santinopicconi@gmail.com': 'ayudante'
   },
 
-  // Única categoría en la que el rol "ayudante" puede CARGAR y LEER
-  // movimientos (siempre los suyos propios). Tiene que coincidir con la
-  // condición esAyudante() && ... && seccion == 'Granja' de
-  // Reglas_Capital.txt (tanto en "read" como en "create").
+  // Categoría en la que el rol "ayudante" puede CARGAR (a su propio nombre)
+  // y, además de sus propios movimientos, LEER los de cualquier usuario.
+  // Tiene que coincidir con esAyudante() && ... && seccion == 'Granja' de
+  // firestore.rules (en "read" y en "create").
   ROLES_VISTA_RESTRINGIDA: {
     'ayudante': { categoria: 'Granja' }
   },
